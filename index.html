@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Órbita · Painel de estudos</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f4f5f0; color: #182e29; font: 1rem/1.5 Inter, system-ui, sans-serif }
+header, main { width: min(920px, 92%); margin: auto }
+header { padding: 22px 0; border-bottom: 1px solid #cad5cd; font-weight: 750; letter-spacing: -.03em }
+header span { margin-right: .35em; color: #277856 }
+main { padding: 36px 0 }
+.hero { padding: clamp(24px,5vw,48px); background: #163e36; color: white; border-radius: 20px; display: flex; gap: 30px; align-items: center; justify-content: space-between }
+h1 { margin: 0; font-size: clamp(2rem,5vw,3.6rem); line-height: 1.08; letter-spacing: -.055em }
+.hero p { margin: 12px 0 0; color: #d2e5d8 }
+.ring { flex: none; width: 100px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#bce99d var(--progress),#40675e 0) }
+.ring strong { display: grid; place-items: center; width: 80%; aspect-ratio: 1; border-radius: 50%; background: #163e36; font-size: 1.4rem }
+section { background: white; border: 1px solid #d8dfd8; border-radius: 20px; margin-top: 20px; padding: clamp(18px,4vw,32px) }
+h2 { margin: 0; font-size: 1.4rem }
+.toolbar, form { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+.toolbar { justify-content: space-between; margin-bottom: 20px }
+input, select, button { font: inherit; border-radius: 8px; border: 1px solid #a7b8ad; padding: 9px 12px; color: inherit }
+select { background: white }
+form input { flex: 1; min-width: 0 }
+button { background: #205a46; color: white; cursor: pointer; border-color: transparent }
+button:hover { background: #154234 }
+:focus-visible { outline: 3px solid #34956a; outline-offset: 3px }
+ul { list-style: none; margin: 20px 0 0; padding: 0 }
+li { border-top: 1px solid #e1e7e0; padding: 14px 0 }
+li label { display: flex; align-items: center; gap: 12px; cursor: pointer; overflow-wrap: anywhere }
+li input { accent-color: #205a46; width: 19px; height: 19px; flex: none }
+li input:checked + span { text-decoration: line-through; color: #62726a }
+@media(max-width:480px) { .hero { gap: 10px } .ring { width: 72px } .ring strong { font-size: 1rem } }
+</style>
+</head>
+<body>
+<header><span aria-hidden="true">◉</span> Órbita</header>
+<main>
+<div class="hero"><div><h1>Painel de estudos</h1><p id="summary" aria-live="polite"></p></div><div class="ring" aria-hidden="true"><strong id="percent"></strong></div></div>
+<section aria-labelledby="title">
+<div class="toolbar"><h2 id="title">Minhas tarefas</h2>
+<select id="filter" aria-label="Filtrar tarefas"><option value="all">Todas as tarefas</option><option value="open">Pendentes</option><option value="done">Concluídas</option></select></div>
+<form id="form"><input id="task" aria-label="Nome da nova tarefa" placeholder="O que você vai estudar?" required maxlength="120"><button>Adicionar</button></form>
+<ul id="list"></ul><p id="empty" hidden>Nenhuma tarefa neste filtro.</p>
+<p id="storage" role="status" hidden>O navegador não conseguiu salvar as alterações neste dispositivo.</p>
+</section></main>
+<script>
+const byId = id => document.getElementById(id);
+const key = 'orbita-estudos-v1';
+let tasks = [
+  { name: 'Montar a estrutura da página em HTML', done: true },
+  { name: 'Adaptar o layout para celular', done: false },
+  { name: 'Praticar eventos com JavaScript', done: false }
+];
+try {
+  const saved = JSON.parse(localStorage.getItem(key));
+  if (Array.isArray(saved) && saved.every(item => item && typeof item.name === 'string' && typeof item.done === 'boolean')) tasks = saved;
+} catch { /* A primeira visita também funciona sem armazenamento. */ }
+function save() {
+  try { localStorage.setItem(key, JSON.stringify(tasks)); }
+  catch { byId('storage').hidden = false; }
+}
+function render(focusIndex) {
+  const completed = tasks.filter(item => item.done).length;
+  const percent = tasks.length ? Math.round(100 * completed / tasks.length) : 0;
+  byId('summary').textContent = completed + ' de ' + tasks.length + ' tarefas concluídas';
+  byId('percent').textContent = percent + '%';
+  document.documentElement.style.setProperty('--progress', percent + '%');
+  const list = byId('list');
+  list.replaceChildren();
+  tasks.forEach((item, index) => {
+    const filter = byId('filter').value;
+    if ((filter === 'done' && !item.done) || (filter === 'open' && item.done)) return;
+    const row = document.createElement('li');
+    const label = document.createElement('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = item.done;
+    check.onchange = () => {
+      item.done = check.checked;
+      save();
+      render(index);
+    };
+    const name = document.createElement('span');
+    name.textContent = item.name;
+    label.append(check, name);
+    row.append(label);
+    list.append(row);
+    if (focusIndex === index) check.focus();
+  });
+  byId('empty').hidden = list.children.length > 0;
+  if (focusIndex !== undefined && !list.contains(document.activeElement)) byId('filter').focus();
+}
+byId('filter').onchange = () => render();
+byId('form').onsubmit = event => {
+  event.preventDefault();
+  const input = byId('task');
+  const name = input.value.trim();
+  if (!name) { input.focus(); return; }
+  tasks.push({ name, done: false });
+  if (byId('filter').value === 'done') byId('filter').value = 'all';
+  input.value = '';
+  save();
+  render();
+  input.focus();
+};
+render();
+</script>
+</body>
+</html>
